@@ -17,6 +17,8 @@ export async function launch({ binary, args = [], headlessFlag = "--headless=new
   const profile = mkdtempSync(join(tmpdir(), "ui-atlas-"));
   const proc = spawn(binary, [
     headlessFlag,
+    // Disposable profiles must not prompt for the macOS login keychain.
+    ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
     "--disable-gpu",
     "--no-first-run",
     "--no-default-browser-check",

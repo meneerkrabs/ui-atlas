@@ -1,0 +1,20 @@
+{
+  "name": "ui-atlas",
+  "version": "1.0.0",
+  "description": "Offline Chromium viewport checks, screenshots and static galleries",
+  "license": "MIT",
+  "author": "meneerkrabs",
+  "type": "module",
+  "exports": "./index.mjs",
+  "files": [
+    "*.mjs"
+  ],
+  "engines": {
+    "node": ">=22.24.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "build": "node -e \"import('./index.mjs')\"",
+    "benchmark": "node bench/benchmark.mjs"
+  }
+}

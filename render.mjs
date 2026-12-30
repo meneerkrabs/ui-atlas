@@ -4,20 +4,50 @@
 
 import { sleep } from './cdp.mjs';
 
-/** Network-idle + document-ready, bounded. */
+/** Outstanding request ids of a session, for settle(). Call before
+ *  Network.enable. Headless Chromium never reports loadingFinished for a
+ *  no-store response whose body the page does not read (res.ok only), so a
+ *  request also ends once all the bytes its Content-Length announced arrived.
+ *  Without a usable length it stays pending. */
+export function trackRequests(session) {
+  const inflight = new Set();
+  const missing = new Map();
+  const done = (id) => { inflight.delete(id); missing.delete(id); };
+  session.on('Network.requestWillBeSent', ({ requestId }) => { missing.delete(requestId); inflight.add(requestId); });
+  session.on('Network.responseReceived', ({ requestId, response }) => {
+    const headers = {};
+    for (const name of Object.keys(response.headers)) headers[name.toLowerCase()] = response.headers[name];
+    // dataReceived counts decoded bytes: a compressed length says nothing about them.
+    if (!inflight.has(requestId) || headers['content-encoding'] || !/^[1-9]\d*$/.test(headers['content-length'])) return;
+    missing.set(requestId, Number(headers['content-length']));
+  });
+  session.on('Network.dataReceived', ({ requestId, dataLength }) => {
+    if (!missing.has(requestId)) return;
+    const left = missing.get(requestId) - dataLength;
+    if (left > 0) missing.set(requestId, left);
+    else done(requestId);
+  });
+  session.on('Network.loadingFinished', ({ requestId }) => done(requestId));
+  session.on('Network.loadingFailed', ({ requestId }) => done(requestId));
+  return inflight;
+}
+
+/** Network-idle + document-ready, bounded. False if the timeout ran out first. */
 export async function settle(session, inflight, { timeout = 15000, quiet = 700 } = {}) {
   const end = Date.now() + timeout;
   let idleSince = null;
+  let idle = false;
   while (Date.now() < end) {
     const ready = await session.evaluate("document.readyState === 'complete'").catch(() => false);
     if (ready && inflight.size === 0) {
       idleSince ??= Date.now();
-      if (Date.now() - idleSince >= quiet) break;
+      if (Date.now() - idleSince >= quiet) { idle = true; break; }
     } else idleSince = null;
     await sleep(100);
   }
   await session.evaluate("document.fonts ? document.fonts.ready.then(function(){return true}) : true").catch(() => true);
   await sleep(300);
+  return idle;
 }
 
 /** Shared in-page helpers (visibility, labels, selectors). */

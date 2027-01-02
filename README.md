@@ -50,9 +50,14 @@ writeFileSync('index.html', renderGallery({ cases, profiles: {}, engines: {},
   waits for active jobs. Use separate browser profiles, fixture state, logs
   and output paths. Use one job for shared mutable state.
 - `launch` creates a temporary profile. Always `await close()` in `finally`.
-  `settle(session, inflight)` takes a Set of outstanding request IDs maintained
-  by your CDP Network listeners. Its idle wait is best effort, not a readiness
-  assertion. Use `waitFor` for page-specific assertions.
+  `trackRequests(session)` returns a live Set of outstanding request IDs; call
+  it before `Network.enable` and pass the Set to `settle(session, inflight)`.
+  Headless Chromium reports no end for a `no-store` response whose body the
+  page never reads, so the tracker also ends a request when all bytes of its
+  `Content-Length` arrived. Compressed or unsized responses stay pending; send
+  a `Content-Length` from your fixture server. `settle` returns `false` on
+  timeout. Its idle wait is best effort, not a readiness assertion. Use
+  `waitFor` for page-specific assertions.
 - `SCREEN_CHECKS` is a browser expression. It reports overflow, clipped text,
   missing names, broken images and likely untranslated keys. Set
   `window.__ATLAS_TOUCH__ = true` for small target warnings. `screenChecks(extra)`
